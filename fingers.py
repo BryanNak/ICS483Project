@@ -1,25 +1,11 @@
-"""
-fingers.py - which finger pressed each key? Three methods, scored against my hand labels.
+"""Which finger pressed each key? Three methods, scored against my hand labels.
 
-    python fingers.py extract   MediaPipe on every press frame and the frame 2 before it, once
-                                (slow) -> results/fingertips.csv
-    python fingers.py           the three methods -> results/predictions.csv + accuracy tables
+    python fingers.py extract   run MediaPipe on the press frames -> results/fingertips.csv (slow)
+    python fingers.py           run the three methods -> results/predictions.csv
 
-Methods
-  lookup   No camera: each key's most common finger in the training sessions.
-  nearest  The fingertip closest to the center of the pressed key (keyboard mm). No training.
-  lr       Logistic regression on one row per (press, fingertip found), with two features that
-           describe that one finger:
-             edge = distance in mm from the fingertip to the pressed key's rectangle (0 = over it)
-             drop = how much farther from the camera (stereo depth, mm) the fingertip got over
-                    the 2 frames before the press (+ = it went down)
-           The target is "did this finger press the key?"; the guess is the finger with the
-           highest probability. The key and the finger's name are NOT features, so the model
-           cannot simply learn my habits (that is what the lookup table does).
-
-Splits are by session, never by press (presses in one session are too alike):
-  leave one session out (lookup: within QWERTY and within Colemak; lr: all 16 sessions), and
-  "cross": train on the 11 QWERTY sessions, test on the 5 Colemak ones.
+lookup:  each key's most common finger in the training sessions (no camera)
+nearest: fingertip closest to the key's center
+lr:      logistic regression on two per-finger features, edge and drop
 """
 import json
 import sys
@@ -41,7 +27,6 @@ KEYS = pd.DataFrame(LAYOUT).T            # one row per key: cx, cy, w, h (mm)
 
 
 def load_labels():
-    """All hand labels, one row per press: session, press, key, frame, finger, layout."""
     tables = [pd.read_csv(f"sessions/{s}/labels.csv").assign(session=s) for s in SESSIONS]
     labels = pd.concat(tables, ignore_index=True)
     labels["layout"] = np.where(labels["session"].isin(QWERTY), "QWERTY", "Colemak")
@@ -49,27 +34,28 @@ def load_labels():
 
 
 def keyboard_H(session):
-    """Homography keyboard mm -> pixels, measured at the start of the session."""
+    """Homography keyboard mm -> pixels for this session."""
     return np.array(json.load(open(f"sessions/{session}/meta.json"))["keyboard_H"])
 
 
 # ----------------------------------------------------------------------------- extract
 
 def depth_at(depth, u, v):
-    """Depth (mm) at color pixel (u, v): median of the non-zero depth pixels in a 5x5 patch.
-    The depth image is half size, so color (u, v) = depth (u // 2, v // 2). 0 = no depth."""
+    """Median depth (mm) in a 5x5 patch around color pixel (u, v), ignoring zeros."""
+    # depth image is half the size of the color image
     x, y = int(u) // 2, int(v) // 2
     patch = depth[max(y - 2, 0):y + 3, max(x - 2, 0):x + 3]
     return np.median(patch[patch > 0]) if (patch > 0).any() else np.nan
 
 
 def extract():
-    """One row per fingertip found: session, frame, candidate (finger 0-9), x, y (mm), depth (mm)."""
+    """One row per fingertip found: session, frame, candidate finger, x, y (mm), depth (mm)."""
     detector = load_hand_detector()
     rows = []
     for session, presses in load_labels().groupby("session"):
         print(session)
         H = keyboard_H(session)
+        # the press frame and the frame 2 before it (needed for "drop")
         frames = set(presses["frame"]) | set(presses["frame"] - 2)
         for frame in sorted(f for f in frames if f >= 0):
             image = cv2.imread(f"sessions/{session}/rgb/{frame:06d}.jpg")
@@ -88,32 +74,33 @@ def extract():
 # ----------------------------------------------------------------------------- methods
 
 def make_candidates(labels):
-    """One row per (press, fingertip found at the press frame), with the features."""
+    """One row per (press, fingertip found), with the features."""
     tips = pd.read_csv("results/fingertips.csv")
     rows = labels.merge(tips, on=["session", "frame"]).join(KEYS, on="key")
-    # The same finger 2 frames earlier: shift those rows' frame by +2 so they line up.
+    # shift the earlier frames by +2 so they line up with their press frame
     before = tips.assign(frame=tips["frame"] + 2)[["session", "frame", "candidate", "depth"]]
     rows = rows.merge(before, on=["session", "frame", "candidate"], how="left", suffixes=("", "_before"))
 
     rows["center"] = np.hypot(rows["x"] - rows["cx"], rows["y"] - rows["cy"])
-    outside_x = (abs(rows["x"] - rows["cx"]) - rows["w"] / 2).clip(lower=0)   # 0 if within the key
+    # edge = distance from the fingertip to the key's rectangle (0 if it's over the key)
+    outside_x = (abs(rows["x"] - rows["cx"]) - rows["w"] / 2).clip(lower=0)
     outside_y = (abs(rows["y"] - rows["cy"]) - rows["h"] / 2).clip(lower=0)
     rows["edge"] = np.hypot(outside_x, outside_y)
-    rows["drop"] = (rows["depth"] - rows["depth_before"]).fillna(0)  # no depth / not found: "no movement"
+    # drop = how far the fingertip moved away from the camera (+ = down); missing -> 0
+    rows["drop"] = (rows["depth"] - rows["depth_before"]).fillna(0)
     rows["pressed"] = (rows["candidate"] == rows["finger"]).astype(int)
     return rows
 
 
 def nearest(candidates):
-    """For every press, the finger closest to the key center."""
     best = candidates.loc[candidates.groupby(["session", "press"])["center"].idxmin()]
     return best.set_index(["session", "press"])["candidate"]
 
 
 def lookup(labels, train, test):
-    """Each test press gets the finger that pressed its key most often in the train sessions."""
     train_rows = labels[labels["session"].isin(train)]
     test_rows = labels[labels["session"].isin(test)]
+    # most common finger for each key in the training sessions
     table = train_rows.groupby("key")["finger"].agg(lambda fingers: fingers.value_counts().idxmax())
     return pd.Series(test_rows["key"].map(table).to_numpy(),
                      index=pd.MultiIndex.from_frame(test_rows[["session", "press"]]))
@@ -122,8 +109,9 @@ def lookup(labels, train, test):
 def logistic_regression(candidates, train, test):
     train_rows = candidates[candidates["session"].isin(train)]
     test_rows = candidates[candidates["session"].isin(test)].copy()
-    model = make_pipeline(StandardScaler(), LogisticRegression())     # scaling only helps the solver
+    model = make_pipeline(StandardScaler(), LogisticRegression())
     model.fit(train_rows[["edge", "drop"]], train_rows["pressed"])
+    # pick the finger with the highest "did this finger press it" probability
     test_rows["probability"] = model.predict_proba(test_rows[["edge", "drop"]])[:, 1]
     best = test_rows.loc[test_rows.groupby(["session", "press"])["probability"].idxmax()]
     return best.set_index(["session", "press"])["candidate"]
@@ -141,10 +129,12 @@ def main():
     labels = load_labels()
     candidates = make_candidates(labels)
 
+    # leave one session out (lookup only trains within the same layout)
     presses = labels.set_index(["session", "press"])
     presses["lookup"] = pd.concat([lookup(labels, others(group, s), [s]) for group in (QWERTY, COLEMAK) for s in group])
     presses["nearest"] = nearest(candidates)
     presses["lr"] = pd.concat([logistic_regression(candidates, others(SESSIONS, s), [s]) for s in SESSIONS])
+    # train on QWERTY, test on Colemak
     presses["lookup_cross"] = lookup(labels, QWERTY, COLEMAK)
     presses["lr_cross"] = logistic_regression(candidates, QWERTY, COLEMAK)
     presses.to_csv("results/predictions.csv")

@@ -1,19 +1,10 @@
-"""
-label_keypresses.py - label by hand which finger pressed each key (the answer key).
+"""Hand-label which finger pressed each key.
 
     python label_keypresses.py sessions/s01
-    python label_keypresses.py sessions/c01 colemak     (Colemak sessions: run ONCE before labeling)
+    python label_keypresses.py sessions/c01 colemak     (run once on Colemak sessions first)
 
-For every press in keys.csv it shows the video frame of the press, with the pressed key outlined
-in red and MediaPipe's fingertips numbered 0 (left pinky) ... 9 (right pinky). The numbers are only
-a reading aid: label the finger you SEE pressing the key.
-Keys: 0-9 = finger (then the next press), a / d = one frame earlier / later, b = previous press,
-q = quit. labels.csv is saved after every label; running again continues where you stopped.
-
-Colemak: kanata (the remapping program) sends a different key than the one under my finger
-(physical E sends "f"), and the key logger records what is sent. `colemak` copies keys.csv to
-keys_logged.csv and rewrites keys.csv with the PHYSICAL keys. The mapping is the colemakDH layer
-of my kanata config (ANSI "angle mod": physical z x c v b n m send x c d v z k h).
+Keys: 0-9 = finger, a/d = frame back/forward, b = previous press, q = quit.
+Saves after every label and resumes where you left off.
 """
 import json
 import shutil
@@ -27,12 +18,14 @@ import pandas as pd
 from hands import detect_hands, fingertips, load_hand_detector
 from keyboard_layout import FINGERS, draw_key
 
+# my kanata Colemak-DH layer: the logger records the SENT key, not the physical one
 PHYSICAL = "q w e r t y u i o p a s d f g h j k l ; ' z x c v b n m , . /".split()
 SENT     = "q w f p b j l u y ; a r s t g m n e i o ' x c d v z k h , . /".split()
 SENT_TO_PHYSICAL = dict(zip(SENT, PHYSICAL))
 
 
 def colemak_to_physical(folder):
+    """Rewrite keys.csv with physical keys (original kept as keys_logged.csv)."""
     if not (folder / "keys_logged.csv").exists():
         shutil.copy(folder / "keys.csv", folder / "keys_logged.csv")
     keys = pd.read_csv(folder / "keys_logged.csv", dtype={"time": str, "key": str}, keep_default_na=False)
@@ -53,11 +46,13 @@ def main():
     labels = pd.read_csv(labels_path)["finger"].tolist() if labels_path.exists() else []
     detector = load_hand_detector()
 
-    current, offset = len(labels), 0           # start at the first unlabeled press
+    # start at the first unlabeled press
+    current, offset = len(labels), 0
     while current < len(presses):
         press = presses.loc[current]
         image = cv2.imread(str(folder / "rgb" / f"{max(press['frame'] + offset, 0):06d}.jpg"))
         draw_key(image, H, press["key"])
+        # number the fingertips as a reading aid (label what you actually see)
         for finger, (x, y) in enumerate(fingertips(detect_hands(detector, image))):
             if not np.isnan(x):
                 cv2.putText(image, str(finger), (int(x), int(y)), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
@@ -67,7 +62,8 @@ def main():
 
         k = chr(cv2.waitKey(0) & 0xFF)
         if k.isdigit():
-            if current < len(labels):                      # relabel (after going back with b)
+            # relabel if we went back with b, otherwise add a new label
+            if current < len(labels):
                 labels[current] = int(k)
             else:
                 labels.append(int(k))

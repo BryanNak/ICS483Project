@@ -18,10 +18,11 @@ Download the MediaPipe hand model to `models/hand_landmarker.task`
 
 ## Running
 
-Recording (needs the camera):
+Recording (needs the camera). The ArUco markers (4x4 dictionary, IDs 0-3) were made with
+https://chev.me/arucogen/ and printed.
 
 ```
-python keyboard_layout.py markers      # print the ArUco markers
+python make_wrist_guide.py             # printable wrist angle guide
 python keyboard_layout.py register     # click 9 keys once
 python record_session.py s01 qwerty prose
 python label_keypresses.py sessions/s01

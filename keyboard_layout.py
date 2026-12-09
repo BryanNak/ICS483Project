@@ -1,19 +1,10 @@
-"""
-keyboard_layout.py - where every key is, the key logger, and the one-time keyboard registration.
+"""Key positions in mm, the key logger, and the one-time keyboard registration.
 
-    python keyboard_layout.py markers     save aruco_markers.png (print it, tape the 4 markers around the keyboard)
-    python keyboard_layout.py register    click 9 keys once -> keyboard_calib.json
+    python keyboard_layout.py register    click 9 keys -> keyboard_calib.json
 
-Keyboard coordinates are millimeters: (0, 0) is the top-left corner of the ` key, x goes right,
-y goes toward me. Neighbouring keys are 19.05 mm apart (1 "unit").
+Markers: 4x4 ArUco IDs 0-3 from https://chev.me/arucogen/, taped around the keyboard.
 
-A homography H is a 3x3 matrix that maps a point on a flat surface (the keyboard, in mm) to a
-pixel in the image. `register` fits H from 9 clicked key centers (cv2.findHomography), then
-saves where the corners of the 4 ArUco markers are in keyboard mm. When recording, detecting the
-markers is enough to fit H again, so the key positions stay right even if the keyboard moved.
-
-NOTE: simplified on 2026-12-06 after all data was recorded (the camera is taken down, so this
-version was never run). The exact code that recorded the data is in backup_old_code/.
+Simplified after recording and never run; the version that recorded the data is in backup_old_code/.
 """
 import json
 import sys
@@ -25,13 +16,13 @@ from pynput import keyboard
 
 import camera
 
-UNIT = 19.05
+UNIT = 19.05            # mm between neighboring keys
 FINGERS = ["L_pinky", "L_ring", "L_middle", "L_index", "L_thumb",
            "R_thumb", "R_index", "R_middle", "R_ring", "R_pinky"]
 
 
 def add_row(row, keys, start=0.0):
-    """Add one row of keys to LAYOUT. "tab:1.5" = a key 1.5 units wide, "_" = an empty gap."""
+    """"tab:1.5" = key 1.5 units wide, "_" = empty gap."""
     x = start
     for item in keys.split():
         name, _, width = item.partition(":")
@@ -42,7 +33,7 @@ def add_row(row, keys, start=0.0):
         x += width
 
 
-# Standard US (ANSI) keyboard: key name -> center (cx, cy), width and height, all in mm.
+# US ANSI keyboard in mm: (0, 0) = top-left of the ` key, x right, y toward me
 LAYOUT = {}
 add_row(-1.5, "esc _ f1 f2 f3 f4 _:0.5 f5 f6 f7 f8 _:0.5 f9 f10 f11 f12")
 add_row(0, "` 1 2 3 4 5 6 7 8 9 0 - = backspace:2")
@@ -57,7 +48,6 @@ add_row(4, "left down right", start=15.25)
 
 
 def key_corners(name):
-    """The 4 corners of a key in mm."""
     k = LAYOUT[name]
     x0, x1 = k["cx"] - k["w"] / 2, k["cx"] + k["w"] / 2
     y0, y1 = k["cy"] - k["h"] / 2, k["cy"] + k["h"] / 2
@@ -65,13 +55,13 @@ def key_corners(name):
 
 
 def mm_to_pixels(H, points):
-    """Keyboard mm -> image pixels. points: (N, 2). A NaN point stays NaN."""
-    points = np.column_stack([points, np.ones(len(points))]) @ H.T    # add a 1 to every point
-    return points[:, :2] / points[:, 2:]                              # divide by the 3rd value
+    """Apply homography H to (N, 2) points."""
+    # homogeneous coordinates: append 1, multiply by H, divide by the 3rd value
+    points = np.column_stack([points, np.ones(len(points))]) @ H.T
+    return points[:, :2] / points[:, 2:]
 
 
 def pixels_to_mm(H, points):
-    """Image pixels -> keyboard mm (the inverse homography)."""
     return mm_to_pixels(np.linalg.inv(H), points)
 
 
@@ -82,8 +72,7 @@ def draw_key(image, H, name, color=(0, 0, 255)):
 
 # ----------------------------------------------------------------------------- key logger
 
-# macOS gives every physical key a number ("virtual key code"). Using it instead of the typed
-# character means Shift+1 is still the "1" key.
+# macOS key codes -> key names; using the physical key means Shift+1 is still "1"
 MAC_KEY_CODES = {
     0x00: "a", 0x01: "s", 0x02: "d", 0x03: "f", 0x04: "h", 0x05: "g", 0x06: "z", 0x07: "x",
     0x08: "c", 0x09: "v", 0x0B: "b", 0x0C: "q", 0x0D: "w", 0x0E: "e", 0x0F: "r", 0x10: "y",
@@ -98,17 +87,15 @@ MAC_KEY_CODES = {
 
 
 def key_name(key):
-    if isinstance(key, keyboard.Key):       # special keys (shift, space...) keep their code in .value
+    # special keys (shift, space, ...) keep their key code in .value
+    if isinstance(key, keyboard.Key):
         key = key.value
     return MAC_KEY_CODES.get(key.vk, f"code_{key.vk}")
 
 
 class KeyLogger:
-    """Records every key press and release in the background (pynput).
-
-    Times come from dai.Clock, the same clock the camera stamps its frames with. On macOS the
-    terminal needs permission under System Settings > Privacy & Security > Input Monitoring.
-    """
+    """Logs key presses/releases in the background, timed with the camera's clock (dai.Clock).
+    macOS: the terminal needs Input Monitoring permission."""
 
     def __init__(self):
         self.events = []        # (time, "down" or "up", key name)
@@ -117,7 +104,8 @@ class KeyLogger:
 
     def on_press(self, key):
         name = key_name(key)
-        if name not in self.held:           # holding a key repeats the press: keep only the first
+        # holding a key auto-repeats; only keep the first press
+        if name not in self.held:
             self.held.add(name)
             self.events.append((dai.Clock.now().total_seconds(), "down", name))
 
@@ -134,7 +122,7 @@ DETECTOR = cv2.aruco.ArucoDetector(ARUCO)
 
 
 def find_markers(image):
-    """{marker id: its 4 corner pixels}"""
+    """{marker id: 4 corner pixels}"""
     corners, ids, _ = DETECTOR.detectMarkers(image)
     if ids is None:
         return {}
@@ -142,7 +130,8 @@ def find_markers(image):
 
 
 def homography_from_markers(image, calib):
-    """Fit H (mm -> pixels) from the markers seen in the image and their saved mm positions."""
+    """Refit H from the markers, so it follows the keyboard if it moved."""
+    # match each detected corner (pixels) with its saved position (mm)
     points_mm, points_px = [], []
     for marker_id, corners in find_markers(image).items():
         points_mm.extend(calib["marker_corners_mm"][str(marker_id)])
@@ -151,20 +140,13 @@ def homography_from_markers(image, calib):
     return H
 
 
-def save_markers():
-    """Markers 0-3 next to each other in one image. Their printed size does not matter."""
-    markers = [cv2.aruco.generateImageMarker(ARUCO, i, 400) for i in range(4)]
-    page = np.hstack([cv2.copyMakeBorder(m, 50, 50, 50, 50, cv2.BORDER_CONSTANT, value=255) for m in markers])
-    cv2.imwrite("aruco_markers.png", page)
-
-
 # ----------------------------------------------------------------------------- registration
 
 CLICK_KEYS = ["`", "backspace", "q", "p", "a", "enter", "shift", "/", "space"]
 
 
 def register():
-    # 1. One camera frame with the hands off the keyboard.
+    # 1. grab a frame with the hands off the keyboard (space to take it)
     with dai.Pipeline() as pipeline:
         queue = camera.start_camera(pipeline)
         while True:
@@ -173,7 +155,7 @@ def register():
             if cv2.waitKey(1) == ord(" "):
                 break
 
-    # 2. Click the center of each key in CLICK_KEYS (the name is shown in the window title bar).
+    # 2. click the center of each key in CLICK_KEYS (name shown in the title bar)
     clicks = []
 
     def on_mouse(event, x, y, flags, param):
@@ -185,14 +167,14 @@ def register():
         cv2.setWindowTitle("register", f"click the center of: {CLICK_KEYS[len(clicks)]}")
         cv2.waitKey(20)
 
-    # 3. Fit H from (key center in mm, clicked pixel), and save the marker corners in mm.
+    # 3. fit H from key centers (mm) -> clicks (pixels), then save the marker corners in mm
     centers = [[LAYOUT[k]["cx"], LAYOUT[k]["cy"]] for k in CLICK_KEYS]
     H, _ = cv2.findHomography(np.array(centers), np.array(clicks, dtype=float))
     markers = {str(i): pixels_to_mm(H, c).tolist() for i, c in find_markers(image).items()}
     with open("keyboard_calib.json", "w") as f:
         json.dump({"marker_corners_mm": markers}, f, indent=1)
 
-    # 4. Picture with every key outlined, to check by eye.
+    # 4. outline every key to check by eye
     for name in LAYOUT:
         draw_key(image, H, name, (0, 255, 255))
     cv2.imwrite("keyboard_calib.jpg", image)
@@ -200,9 +182,7 @@ def register():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["markers"]:
-        save_markers()
-    elif sys.argv[1:] == ["register"]:
+    if sys.argv[1:] == ["register"]:
         register()
     else:
         print(__doc__)
