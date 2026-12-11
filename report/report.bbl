@@ -1,14 +1,14 @@
-\begin{thebibliography}{9}
+\begin{thebibliography}{14}
 \providecommand{\natexlab}[1]{#1}
 \providecommand{\url}[1]{\texttt{#1}}
 \expandafter\ifx\csname urlstyle\endcsname\relax
   \providecommand{\doi}[1]{doi: #1}\else
   \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
 
-\bibitem[Bradski(2000)]{bradski2000opencv}
-Gary Bradski.
-\newblock The {OpenCV} library.
-\newblock \emph{Dr. Dobb's Journal of Software Tools}, 2000.
+\bibitem[{Colemak Mods}(2026)]{colemakdh}
+{Colemak Mods}.
+\newblock {Colemak Mod-DH}.
+\newblock \url{https://colemakmods.github.io/mod-dh/}, 2026.
 
 \bibitem[Dhakal et~al.(2018)Dhakal, Feit, Kristensson, and
   Oulasvirta]{dhakal2018}
@@ -37,6 +37,27 @@ Richard Hartley and Andrew Zisserman.
 \newblock \emph{Multiple View Geometry in Computer Vision}.
 \newblock Cambridge University Press, 2nd edition, 2004.
 
+\bibitem[jtroo(2026)]{kanata}
+jtroo.
+\newblock kanata: Improve keyboard comfort and usability with advanced
+  customization.
+\newblock \url{https://github.com/jtroo/kanata}, 2026.
+
+\bibitem[{Luxonis}(2026)]{depthai}
+{Luxonis}.
+\newblock {DepthAI} v3 documentation.
+\newblock \url{https://docs.luxonis.com/}, 2026.
+
+\bibitem[{OpenCV team}(2026)]{opencv_docs}
+{OpenCV team}.
+\newblock {OpenCV} 4.x documentation.
+\newblock \url{https://docs.opencv.org/4.x/}, 2026.
+
+\bibitem[Palm{\'e}r(2026)]{pynput}
+Moses Palm{\'e}r.
+\newblock pynput: Monitor and control user input devices.
+\newblock \url{https://pynput.readthedocs.io/}, 2026.
+
 \bibitem[Pavlakos et~al.(2024)Pavlakos, Shan, Radosavovic, Kanazawa, Fouhey,
   and Malik]{pavlakos2024hamer}
 Georgios Pavlakos, Dandan Shan, Ilija Radosavovic, Angjoo Kanazawa, David
@@ -45,17 +66,29 @@ Georgios Pavlakos, Dandan Shan, Ilija Radosavovic, Angjoo Kanazawa, David
 \newblock In \emph{Proceedings of the IEEE/CVF Conference on Computer Vision
   and Pattern Recognition (CVPR)}, 2024.
 
-\bibitem[Rempel et~al.(2009)]{rempel2009}
-David Rempel et~al.
-\newblock The effects of split keyboard geometry on upper body postures.
-\newblock \emph{Ergonomics}, 52\penalty0 (1), 2009.
+\bibitem[Pedregosa et~al.(2011)Pedregosa, Varoquaux, Gramfort, Michel, Thirion,
+  Grisel, Blondel, Prettenhofer, Weiss, Dubourg, Vanderplas, Passos,
+  Cournapeau, Brucher, Perrot, and Duchesnay]{pedregosa2011sklearn}
+Fabian Pedregosa, Ga{\"e}l Varoquaux, Alexandre Gramfort, Vincent Michel,
+  Bertrand Thirion, Olivier Grisel, Mathieu Blondel, Peter Prettenhofer, Ron
+  Weiss, Vincent Dubourg, Jake Vanderplas, Alexandre Passos, David Cournapeau,
+  Matthieu Brucher, Matthieu Perrot, and {\'E}douard Duchesnay.
+\newblock Scikit-learn: Machine learning in {P}ython.
+\newblock \emph{Journal of Machine Learning Research}, 12:\penalty0 2825--2830,
+  2011.
 
-\bibitem[Yi et~al.(2015)]{yi2015atk}
-Xin Yi et~al.
+\bibitem[Rempel et~al.(2009)Rempel, Nathan-Roberts, Chen, and
+  Odell]{rempel2009}
+David Rempel, Dan Nathan-Roberts, Bing~Yune Chen, and Dan Odell.
+\newblock The effects of split keyboard geometry on upper body postures.
+\newblock \emph{Ergonomics}, 52\penalty0 (1):\penalty0 104--111, 2009.
+
+\bibitem[Yi et~al.(2015)Yi, Yu, Zhang, Gao, Sun, and Shi]{yi2015atk}
+Xin Yi, Chun Yu, Mingrui Zhang, Sida Gao, Ke Sun, and Yuanchun Shi.
 \newblock {ATK}: Enabling ten-finger freehand typing in air based on {3D} hand
   tracking data.
 \newblock In \emph{Proceedings of the ACM Symposium on User Interface Software
-  and Technology (UIST)}, 2015.
+  and Technology (UIST)}, pages 539--548, 2015.
 
 \bibitem[Zhang et~al.(2020)Zhang, Bazarevsky, Vakunov, Tkachenka, Sung, Chang,
   and Grundmann]{zhang2020mediapipe}
