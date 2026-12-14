@@ -1,8 +1,7 @@
-"""Printable wrist angle guide (US Letter, 300 dpi) -> wrist_angle_guide.png"""
 import cv2
 import numpy as np
 
-W, H, MM = 2550, 3300, 300 / 25.4          # page size in pixels, pixels per mm
+W, H, MM = 2550, 3300, 300 / 25.4  # page size in pixels, pixels per mm
 img = np.full((H, W, 3), 255, np.uint8)
 font = cv2.FONT_HERSHEY_SIMPLEX
 # wrist dot, 55 mm above the bottom edge

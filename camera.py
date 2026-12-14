@@ -1,7 +1,9 @@
-"""Start the OAK-D S2 and read aligned color + depth frames.
+"""
+Start the OAK-D S2 and read aligned color + depth frames.
 
 Based on depthai-core/examples/python/ImageAlign/depth_align.py.
 """
+
 import datetime
 
 import cv2
@@ -21,9 +23,7 @@ def start_camera(pipeline):
     right = pipeline.create(dai.node.Camera).build(dai.CameraBoardSocket.CAM_C, sensorFps=FPS)
     rgb = color.requestOutput(RGB_SIZE, dai.ImgFrame.Type.BGR888p, fps=FPS, enableUndistortion=True)
 
-    stereo = pipeline.create(dai.node.StereoDepth).build(
-        left.requestOutput(DEPTH_SIZE, fps=FPS), right.requestOutput(DEPTH_SIZE, fps=FPS),
-        presetMode=dai.node.StereoDepth.PresetMode.FAST_ACCURACY)
+    stereo = pipeline.create(dai.node.StereoDepth).build(left.requestOutput(DEPTH_SIZE, fps=FPS), right.requestOutput(DEPTH_SIZE, fps=FPS), presetMode=dai.node.StereoDepth.PresetMode.FAST_ACCURACY)
     # align depth to a half-size color image, so color (x, y) = depth (x // 2, y // 2)
     color.requestOutput(DEPTH_SIZE, dai.ImgFrame.Type.BGR888p, fps=FPS, enableUndistortion=True).link(stereo.inputAlignTo)
     stereo.setLeftRightCheck(True)
