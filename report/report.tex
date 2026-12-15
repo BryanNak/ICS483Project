@@ -17,41 +17,32 @@ University of Hawai\textquotesingle i at M\=anoa}
 
 % ---------------------------------------------------------------------------------------------
 \begin{abstract}
-Keyboard layouts and ergonomic keyboards assume that every key is pressed by a fixed
-``textbook'' finger, but layout analyzers only count keys, and measuring wrist posture usually
-needs lab motion capture. I ask whether one overhead stereo camera plus a key logger can tell
-which finger pressed each key and measure wrist posture. An OAK-D S2 films the keyboard from
-54\,cm above the keycaps, and a key logger on the same clock gives the time and the key of every
-press, so vision only has to pick the finger. MediaPipe Hands finds the fingertips, a homography
-maps them onto the keyboard in millimeters, and stereo depth lifts them to 3D. I recorded 16
-thirty-second sessions on QWERTY and Colemak Mod-DH and labeled all 2974 presses by hand.
-Because one typist's habits are very consistent, a lookup table that predicts each key's most
-common finger, built without the camera, scores 98.1\%: the bar vision has to beat. The
-nearest fingertip in 2D scores 94.1\%, and almost all of its errors are on the space bar, where
-both thumbs rest. Depth fixes most of them: the pressing thumb drops 5\,mm in the two frames
-before the press. A per-finger logistic regression that sees only each finger's distance to the
-key's edge and its height drop, never the key or the finger's identity, scores 97.7\%. It fails
-on different presses than the lookup table (both are wrong on only 1 press), and it does not
-depend on the layout: trained on QWERTY and tested on Colemak it scores 98.2\%, while the
-lookup table drops to 96.0\%. For wrist posture, the hand's angle to the keyboard follows a
-printed angle guide, rises about 18 degrees when the right hand reaches for Enter or Backspace,
-and does not differ between the two layouts.
+Can one overhead stereo camera and a key logger tell which finger pressed each key, and measure
+wrist posture, without lab motion capture? The key logger runs on the camera's clock and gives
+the time and the key of every press, MediaPipe finds the fingertips, and a homography maps them
+onto the keyboard in millimeters. I recorded 16 thirty-second sessions on QWERTY and Colemak
+Mod-DH and labeled all 2974 presses by hand. A lookup table of each key's usual finger, which
+needs no camera, is right 98.1\% of the time. The nearest fingertip in 2D gets 94.1\% and fails
+mostly on the space bar, where both thumbs rest. A per-finger logistic regression on the
+distance to the key and the depth drop from the stereo camera gets 97.8\%, and still gets 98.2\%
+when trained on QWERTY and tested on Colemak, where the lookup table falls to 96.0\%. Seen from
+above, the hand's angle follows a printed angle guide and turns about 18 degrees when the right
+hand reaches for Enter or Backspace.
 \end{abstract}
 
 % ---------------------------------------------------------------------------------------------
 \section{Introduction}
 
-% TODO: new intro figure (the old one came from code cut on 2026-12-06)
-% \begin{figure}[t]
-%   \centering
-%   \includegraphics[width=\linewidth]{failures/01_s01_press019.png}
-%   \caption{What the overhead camera sees at one space-bar press. Dots are MediaPipe
-%   fingertips, the white box is the pressed key found with the homography. Both thumbs rest on
-%   the bar and the right one is nearer its center, so the 2D nearest-fingertip rule picks the
-%   wrong thumb (orange X). Stereo depth shows that the left thumb went down 12\,mm just before
-%   the press, which picks the right one (blue ring).}
-%   \label{fig:teaser}
-% \end{figure}
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{example_press.png}
+  \caption{What the overhead camera sees at one space-bar press (session s01, press 19). Yellow
+  dots are MediaPipe fingertips and the white box is the pressed key, found with the homography.
+  Both thumbs rest on the bar and the right one is nearer its center, so the 2D nearest-fingertip
+  rule picks the wrong thumb (orange X). Stereo depth shows that the left thumb went down 12\,mm
+  in the two frames before the press, so logistic regression picks the right one (blue ring).}
+  \label{fig:teaser}
+\end{figure}
 
 Keyboard layouts such as Colemak, and ergonomic keyboards in general, are designed around a
 textbook finger assignment: each key belongs to one finger. Layout analyzers score a layout by
@@ -62,11 +53,11 @@ sideways toward the little finger) and extension (bent upward) are linked to dis
 change with keyboard geometry~\cite{rempel2009}. Both questions are normally studied with lab
 motion capture, which is expensive and needs markers on the hands.
 
-This project asks a simpler question: \emph{can one overhead camera plus a key logger tell
-which finger pressed each key, and measure wrist posture, without lab motion capture?} The key
-logger already says \emph{when} each key was pressed and \emph{which} key it was. Vision only has
-to answer \emph{which finger}, a choice between 10 fingers for every press, and how the wrist
-is angled. I use an OAK-D S2 stereo camera~\cite{depthai} mounted above the keyboard and a key
+This project asks a simpler question: can one overhead camera plus a key logger tell
+which finger pressed each key, and measure wrist posture, without lab motion capture? The key
+logger already says when each key was pressed and which key it was. Vision only has
+to answer which finger it was, a choice between 10 fingers for every press, and how the wrist
+is angled (Fig.~\ref{fig:teaser}). I use an OAK-D S2 stereo camera~\cite{depthai} mounted above the keyboard and a key
 logger written with pynput~\cite{pynput}. The color frames and the key presses are stamped with
 the same clock, so each press is matched to the right video frame
 without guessing an offset.
@@ -82,14 +73,13 @@ The main results are:
     Mod-DH~\cite{colemakdh} (remapped in software with kanata~\cite{kanata}).
   \item The 2D nearest-fingertip baseline scores 94.1\%. Its errors are almost all on the space
     bar, where both thumbs rest. Stereo depth sees the pressing thumb go
-    down, which raises space-bar accuracy from 65.1\% to about 90\%.
+    down, which raises space-bar accuracy from 65.1\% to 90.2\%.
   \item A per-finger logistic regression~\cite{pedregosa2011sklearn} on two features, distance to the key's edge and height
-    drop, scores 97.7\% without ever seeing the key or the finger's name. It is wrong on
+    drop, scores 97.8\% without ever seeing the key or the finger's name. It is wrong on
     different presses than the lookup table (both wrong on only 1 of 2974), and it keeps 98.2\%
     when trained on QWERTY and tested on Colemak, where the lookup table falls to 96.0\%.
   \item The hand's angle to the keyboard rises about 18 degrees when the right hand reaches for
     Enter, Backspace and nearby keys, and shows no difference between QWERTY and Colemak.
-  \item A map of which finger I really use for each key, compared with textbook touch typing.
 \end{itemize}
 
 % ---------------------------------------------------------------------------------------------
@@ -119,8 +109,8 @@ I take real depth from the stereo camera instead. HaMeR~\cite{pavlakos2024hamer}
 full 3D hand mesh with a transformer and copes better with occlusion; I planned to compare it
 with MediaPipe but dropped it (Sec.~\ref{sec:limits}). ATK~\cite{yi2015atk} uses 3D hand tracking from a depth
 sensor to type in the air: there the finger motion is known and the system guesses the
-\emph{key}. My problem is the reverse: the key logger gives the key, and vision only has to
-pick the \emph{finger}, which is a much easier and more reliable task.
+key. My problem is the reverse: the key logger gives the key, and vision only has to
+pick the finger, which is a much easier and more reliable task.
 
 \paragraph{Geometry.}
 Mapping fingertips onto the keyboard uses classic tools from the course: a homography between
@@ -134,7 +124,42 @@ keyboard moves~\cite{garrido2014aruco}, both fit and detected with OpenCV~\cite{
 % TODO
 
 \section{Experiments}
-% TODO
+% TODO: text. The figures below are placed here and can be referenced with \ref.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{accuracy.png}
+  \caption{Accuracy of the three finger methods, leave one session out. The last group is
+  trained on QWERTY and tested on Colemak (nearest needs no training).}
+  \label{fig:accuracy}
+\end{figure}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.85\linewidth]{confusion.png}
+  \caption{Confusion matrices, true finger (rows) against the guess (columns), for all 2974
+  presses. All 168 errors of the nearest fingertip on the space bar swap the two thumbs. Logistic
+  regression still swaps the thumbs on 47 presses, which are 47 of its 66 errors. I never pressed
+  space with my right thumb, so that row is empty.}
+  \label{fig:confusion}
+\end{figure*}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{wrist_zones.png}
+  \caption{Wrist angle of the pressing hand relative to its home-row angle in the same session,
+  by key zone and layout (+ = toward the little finger). The right hand turns about 18 degrees on
+  outer reaches such as Enter and Backspace on both layouts.}
+  \label{fig:wristzones}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{wrist_sessions.png}
+  \caption{Median wrist angle of each hand per session. In bent01 I kept my right wrist bent and in
+  bent02 my left, and those sessions stand out from the 16 normal ones.}
+  \label{fig:wristsessions}
+\end{figure}
 
 \section{Limitations and Changes from the Proposal}\label{sec:limits}
 % TODO
