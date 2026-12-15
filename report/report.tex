@@ -41,16 +41,17 @@ and does not differ between the two layouts.
 % ---------------------------------------------------------------------------------------------
 \section{Introduction}
 
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\linewidth]{failures/01_s01_press019.png}
-  \caption{What the overhead camera sees at one space-bar press. Dots are MediaPipe
-  fingertips, the white box is the pressed key found with the homography. Both thumbs rest on
-  the bar and the right one is nearer its center, so the 2D nearest-fingertip rule picks the
-  wrong thumb (orange X). Stereo depth shows that the left thumb went down 12\,mm just before
-  the press, which picks the right one (blue ring).}
-  \label{fig:teaser}
-\end{figure}
+% TODO: new intro figure (the old one came from code cut on 2026-12-06)
+% \begin{figure}[t]
+%   \centering
+%   \includegraphics[width=\linewidth]{failures/01_s01_press019.png}
+%   \caption{What the overhead camera sees at one space-bar press. Dots are MediaPipe
+%   fingertips, the white box is the pressed key found with the homography. Both thumbs rest on
+%   the bar and the right one is nearer its center, so the 2D nearest-fingertip rule picks the
+%   wrong thumb (orange X). Stereo depth shows that the left thumb went down 12\,mm just before
+%   the press, which picks the right one (blue ring).}
+%   \label{fig:teaser}
+% \end{figure}
 
 Keyboard layouts such as Colemak, and ergonomic keyboards in general, are designed around a
 textbook finger assignment: each key belongs to one finger. Layout analyzers score a layout by
@@ -80,7 +81,7 @@ The main results are:
   \item A dataset of 2974 hand-labeled presses in 16 sessions, on QWERTY and Colemak
     Mod-DH~\cite{colemakdh} (remapped in software with kanata~\cite{kanata}).
   \item The 2D nearest-fingertip baseline scores 94.1\%. Its errors are almost all on the space
-    bar, where both thumbs rest (Fig.~\ref{fig:teaser}). Stereo depth sees the pressing thumb go
+    bar, where both thumbs rest. Stereo depth sees the pressing thumb go
     down, which raises space-bar accuracy from 65.1\% to about 90\%.
   \item A per-finger logistic regression~\cite{pedregosa2011sklearn} on two features, distance to the key's edge and height
     drop, scores 97.7\% without ever seeing the key or the finger's name. It is wrong on
