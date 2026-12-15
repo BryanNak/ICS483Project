@@ -1,11 +1,9 @@
-"""Hand-label which finger pressed each key.
+# hand-label which finger pressed each key
+# usage: python label_keypresses.py sessions/s01
+# Colemak sessions need this once first: python label_keypresses.py sessions/c01 colemak
+# keys: 0-9 = finger, a/d = frame back/forward, b = previous press, q = quit
+# saves after every label and picks up where you left off
 
-    python label_keypresses.py sessions/s01
-    python label_keypresses.py sessions/c01 colemak     (run once on Colemak sessions first)
-
-Keys: 0-9 = finger, a/d = frame back/forward, b = previous press, q = quit.
-Saves after every label and resumes where you left off.
-"""
 import json
 import shutil
 import sys
@@ -18,18 +16,27 @@ import pandas as pd
 from hands import detect_hands, fingertips, load_hand_detector
 from keyboard_layout import FINGERS, draw_key
 
-# my kanata Colemak-DH layer: the logger records the SENT key, not the physical one
+# my kanata Colemak-DH layer, the logger records the sent key and not the physical one
+# the two lists line up, so pressing the physical "e" key sends "f"
 PHYSICAL = "q w e r t y u i o p a s d f g h j k l ; ' z x c v b n m , . /".split()
-SENT     = "q w f p b j l u y ; a r s t g m n e i o ' x c d v z k h , . /".split()
-SENT_TO_PHYSICAL = dict(zip(SENT, PHYSICAL))
+SENT = "q w f p b j l u y ; a r s t g m n e i o ' x c d v z k h , . /".split()
+SENT_TO_PHYSICAL = {}
+for i in range(len(SENT)):
+    SENT_TO_PHYSICAL[SENT[i]] = PHYSICAL[i]
 
 
+# rewrite keys.csv with physical keys (the original is kept as keys_logged.csv)
 def colemak_to_physical(folder):
-    """Rewrite keys.csv with physical keys (original kept as keys_logged.csv)."""
+    # only copy the first time, so running it twice doesn't overwrite the original log
     if not (folder / "keys_logged.csv").exists():
         shutil.copy(folder / "keys.csv", folder / "keys_logged.csv")
+    # read everything as text, so times keep all their digits and no key name becomes NaN
     keys = pd.read_csv(folder / "keys_logged.csv", dtype={"time": str, "key": str}, keep_default_na=False)
-    keys["key"] = [SENT_TO_PHYSICAL.get(key, key) for key in keys["key"]]
+    physical_keys = []
+    for key in keys["key"]:
+        # keys outside the letter area (space, shift, numbers) are the same in both layouts
+        physical_keys.append(SENT_TO_PHYSICAL.get(key, key))
+    keys["key"] = physical_keys
     keys.to_csv(folder / "keys.csv", index=False)
 
 
@@ -39,27 +46,42 @@ def main():
         colemak_to_physical(folder)
         return
 
-    H = np.array(json.load(open(folder / "meta.json"))["keyboard_H"])
+    with open(folder / "meta.json") as f:
+        H = np.array(json.load(f)["keyboard_H"])
     keys = pd.read_csv(folder / "keys.csv", dtype={"time": str, "key": str}, keep_default_na=False)
+    # only key presses, not releases, numbered from 0
     presses = keys[keys["type"] == "down"].reset_index(drop=True)
     labels_path = folder / "labels.csv"
-    labels = pd.read_csv(labels_path)["finger"].tolist() if labels_path.exists() else []
+    # labels = list of finger numbers so far, one per press
+    if labels_path.exists():
+        labels = pd.read_csv(labels_path)["finger"].tolist()
+    else:
+        labels = []
     detector = load_hand_detector()
 
     # start at the first unlabeled press
-    current, offset = len(labels), 0
+    current = len(labels)
+    # how many frames before (-) or after (+) the press frame I'm looking at
+    offset = 0
     while current < len(presses):
         press = presses.loc[current]
-        image = cv2.imread(str(folder / "rgb" / f"{max(press['frame'] + offset, 0):06d}.jpg"))
+        # max with 0 so stepping back from the first frames doesn't ask for a negative frame number
+        frame = max(press["frame"] + offset, 0)
+        image = cv2.imread(str(folder / "rgb" / f"{frame:06d}.jpg"))
+        # outline the pressed key in red
         draw_key(image, H, press["key"])
         # number the fingertips as a reading aid (label what you actually see)
-        for finger, (x, y) in enumerate(fingertips(detect_hands(detector, image))):
+        tips = fingertips(detect_hands(detector, image))
+        for finger in range(10):
+            x, y = tips[finger]
+            # NaN when MediaPipe didn't find that hand
             if not np.isnan(x):
                 cv2.putText(image, str(finger), (int(x), int(y)), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
         cv2.putText(image, f"press {current}/{len(presses)}  key {press['key']}  frame offset {offset:+d}",
                     (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
         cv2.imshow("label", image)
 
+        # waitKey(0) waits until I press a key, & 0xFF keeps its character code, chr turns that into a letter
         k = chr(cv2.waitKey(0) & 0xFF)
         if k.isdigit():
             # relabel if we went back with b, otherwise add a new label
@@ -67,16 +89,24 @@ def main():
                 labels[current] = int(k)
             else:
                 labels.append(int(k))
-            current, offset = current + 1, 0
-            table = presses.loc[:len(labels) - 1, ["time", "key", "frame"]].assign(finger=labels)
-            table["finger_name"] = [FINGERS[f] for f in labels]
+            current = current + 1
+            offset = 0
+            # save every press labeled so far (.loc includes the end row, hence the - 1)
+            table = presses.loc[:len(labels) - 1, ["time", "key", "frame"]]
+            table = table.assign(finger=labels)
+            finger_names = []
+            for finger in labels:
+                finger_names.append(FINGERS[finger])
+            table["finger_name"] = finger_names
+            # the row numbers are saved as the first column, named "press"
             table.rename_axis("press").to_csv(labels_path)
         elif k == "a":
             offset -= 1
         elif k == "d":
             offset += 1
         elif k == "b":
-            current, offset = max(current - 1, 0), 0
+            current = max(current - 1, 0)
+            offset = 0
         elif k == "q":
             break
 

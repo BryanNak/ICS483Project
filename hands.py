@@ -1,13 +1,17 @@
-# MediaPipe hand landmarks and the 10 fingertips (0 = left pinky ... 9 = right pinky)
+# MediaPipe hand landmarks and the 10 fingertips (0 = left pinky up to 9 = right pinky)
 
 import cv2
 import mediapipe as mp
 import numpy as np
 
-WRIST, MIDDLE_KNUCKLE = 0, 9
-# MediaPipe landmark of each finger's tip, in finger order 0..9
+# MediaPipe numbers 21 points per hand, 0 is the wrist and 9 the middle finger's base knuckle
+WRIST = 0
+MIDDLE_KNUCKLE = 9
+# MediaPipe landmark of each finger's tip, in finger order 0 to 9
+# (pinky 20, ring 16, middle 12, index 8, thumb 4, then the same backwards for the right hand)
 TIP_LANDMARKS = [20, 16, 12, 8, 4, 4, 8, 12, 16, 20]
 
+# short names, the same ones the MediaPipe Hand Landmarker guide uses
 BaseOptions = mp.tasks.BaseOptions
 HandLandmarker = mp.tasks.vision.HandLandmarker
 HandLandmarkerOptions = mp.tasks.vision.HandLandmarkerOptions
@@ -15,6 +19,7 @@ VisionRunningMode = mp.tasks.vision.RunningMode
 
 
 def load_hand_detector():
+    # IMAGE mode treats every frame on its own (no tracking from one frame to the next)
     options = HandLandmarkerOptions(
         base_options=BaseOptions(model_asset_path="models/hand_landmarker.task"),
         running_mode=VisionRunningMode.IMAGE,
@@ -24,9 +29,10 @@ def load_hand_detector():
 
 
 # detector = the HandLandmarker from load_hand_detector, bgr = color image from cv2.imread (height, width, 3)
-# returns {"L": (21, 2) landmark pixels, "R": ...}, a missing hand is left out
+# returns a dict with "L" and "R", each a (21, 2) array of landmark pixels, a missing hand is left out
 def detect_hands(detector, bgr):
     height, width = bgr.shape[:2]
+    # OpenCV loads images as BGR but MediaPipe wants RGB
     rgb_image = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
     mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_image)
     result = detector.detect(mp_image)
@@ -43,8 +49,9 @@ def detect_hands(detector, bgr):
 
     # if both hands get the same label, call the one further left in the image "L"
     if len(hands) == 2 and hands[0][0] == hands[1][0]:
-        # sort the two hands by their wrist's x pixel, smallest (leftmost) first
-        hands.sort(key=lambda hand: hand[1][WRIST, 0])
+        # swap the two hands if the first one's wrist is further right in the image
+        if hands[0][1][WRIST, 0] > hands[1][1][WRIST, 0]:
+            hands[0], hands[1] = hands[1], hands[0]
         hands[0][0] = "L"
         hands[1][0] = "R"
 
@@ -54,13 +61,16 @@ def detect_hands(detector, bgr):
     return hands_by_side
 
 
-# returns (10, 2) fingertip pixels in finger order 0..9, NaN for a hand that wasn't found
+# returns (10, 2) fingertip pixels in finger order 0 to 9, NaN for a hand that wasn't found
 def fingertips(hands):
     # start with every finger missing (NaN), then fill in the hands that were found
     tips = np.full((10, 2), np.nan)
     for finger in range(10):
-        side = "L" if finger < 5 else "R"
+        if finger < 5:
+            side = "L"
+        else:
+            side = "R"
         if side in hands:
-            # e.g. finger 7 (R_middle): hands["R"][12] = right hand's middle fingertip
+            # for example finger 7 (R_middle) is hands["R"][12], the right hand's middle fingertip
             tips[finger] = hands[side][TIP_LANDMARKS[finger]]
     return tips
