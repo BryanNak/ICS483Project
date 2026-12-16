@@ -6,7 +6,7 @@ import pandas as pd
 from sklearn.metrics import ConfusionMatrixDisplay
 
 from fingers import keyboard_H
-from keyboard_layout import FINGERS, draw_key, mm_to_pixels
+from keyboard_layout import FINGERS, draw_key, find_markers, mm_to_pixels
 from wrist import SESSIONS
 
 # one row per press with my label (finger) and each method's guess (lookup, nearest, lr and the cross-layout ones)
@@ -119,12 +119,16 @@ for thumb in [4, 5]:
     drop = tips.loc[thumb, "depth"] - before.loc[thumb, "depth"]
     x, y = tips_px[list(tips.index).index(thumb)]
     ax.text(x - 40, y + 45, f"drop {drop:+.0f} mm", color="white", fontsize=9, fontweight="bold")
-# zoom in on the keyboard, (0, 0) to (15 keys, 5 rows) in mm, with a margin around it
-corners = mm_to_pixels(H, [[0, 0], [15 * 19.05, 5 * 19.05]])
-ax.set_xlim(corners[0, 0] - 30, corners[1, 0] + 30)
+# zoom in on the 4 ArUco markers taped around the keyboard, with a margin around them
+xs = []
+ys = []
+for corners in find_markers(image).values():
+    xs.extend(corners[:, 0])
+    ys.extend(corners[:, 1])
+ax.set_xlim(min(xs) - 20, max(xs) + 20)
 # image y grows downward, so the bottom limit comes first
-ax.set_ylim(corners[1, 1] + 60, corners[0, 1] - 30)
+ax.set_ylim(max(ys) + 20, min(ys) - 20)
 ax.axis("off")
-ax.legend(loc="upper right", fontsize=8)
+ax.legend(loc="upper center", fontsize=8)
 plt.savefig("results/figures/example_press.png", dpi=200, bbox_inches="tight")
 print("Saved results/figures/accuracy.png, confusion.png, wrist_zones.png, wrist_sessions.png, example_press.png")
