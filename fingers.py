@@ -1,5 +1,6 @@
 # which finger pressed each key? three methods, scored against my hand labels
 # run "python fingers.py extract" once (slow, saves results/fingertips.csv), then "python fingers.py"
+# "python fingers.py ablation" prints the feature ablation and timing check from the report
 # lookup = each key's most common finger in the training sessions (no camera)
 # nearest = the fingertip closest to the key's center
 # lr = logistic regression on two features per finger, edge and drop
@@ -10,6 +11,7 @@ import sys
 import cv2
 import numpy as np
 import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -168,17 +170,25 @@ def lookup(labels, train, test):
 
 
 # returns the guessed finger for every test press, indexed by (session, press)
-def logistic_regression(candidates, train, test):
+# columns = the features to use, seed = shuffle the rows first so a tie goes to a random fingertip
+# forest=True swaps the logistic regression for a random forest (only used in the ablation)
+def logistic_regression(candidates, train, test, columns=["edge", "drop"], seed=None, forest=False):
     train_rows = candidates[candidates["session"].isin(train)]
     # .copy() so adding the probability column below doesn't change candidates itself
     test_rows = candidates[candidates["session"].isin(test)].copy()
     # StandardScaler rescales edge and drop to mean 0, std 1 before the logistic regression
     model = make_pipeline(StandardScaler(), LogisticRegression())
+    # 100 trees, each leaf needs at least 20 rows so the trees can't memorize single presses
+    if forest:
+        model = RandomForestClassifier(n_estimators=100, min_samples_leaf=20, random_state=0)
     # learn from every training candidate: inputs edge and drop, answer pressed (0 or 1)
-    model.fit(train_rows[["edge", "drop"]], train_rows["pressed"])
+    model.fit(train_rows[columns], train_rows["pressed"])
     # predict_proba gives 2 columns, chance of 0 and chance of 1
     # column 1 = probability that this fingertip pressed the key
-    test_rows["probability"] = model.predict_proba(test_rows[["edge", "drop"]])[:, 1]
+    test_rows["probability"] = model.predict_proba(test_rows[columns])[:, 1]
+    # without a seed, idxmax picks the first row in a tie, which is the lower finger number
+    if seed is not None:
+        test_rows = test_rows.sample(frac=1, random_state=seed)
     # pick the fingertip with the highest probability, for each press (same idea as nearest)
     highest = test_rows.groupby(["session", "press"])["probability"].idxmax()
     best = test_rows.loc[highest]
@@ -259,8 +269,46 @@ def main():
     print(f"Presses that lookup AND lr got wrong: {both_wrong.sum()} of {len(presses)}")
 
 
+# which features matter, with ties between fingertips broken at random (average of 10 shuffles)
+def ablation():
+    labels = load_labels()
+    candidates = make_candidates(labels)
+    presses = labels.set_index(["session", "press"])
+    space = presses["key"] == "space"
+    print("Logistic regression, leave one session out, ties at random (all / space / other keys):")
+    for columns in [["edge"], ["drop"], ["center", "drop"], ["edge", "drop"]]:
+        scores = []
+        for seed in range(10):
+            guesses = []
+            for session in SESSIONS:
+                guesses.append(logistic_regression(candidates, others(SESSIONS, session), [session], columns, seed))
+            right = presses["finger"] == pd.concat(guesses)
+            scores.append([right.mean(), right[space].mean(), right[~space].mean()])
+        all_keys, space_bar, other_keys = 100 * np.mean(scores, axis=0)
+        print(f"  {' + '.join(columns):14s} {all_keys:.1f} / {space_bar:.1f} / {other_keys:.1f}")
+
+    # same two features, but a random forest instead of the logistic regression
+    scores = []
+    for seed in range(10):
+        guesses = []
+        for session in SESSIONS:
+            guesses.append(logistic_regression(candidates, others(SESSIONS, session), [session], seed=seed, forest=True))
+        right = presses["finger"] == pd.concat(guesses)
+        scores.append([right.mean(), right[space].mean(), right[~space].mean()])
+    all_keys, space_bar, other_keys = 100 * np.mean(scores, axis=0)
+    print(f"Random forest, edge + drop: {all_keys:.1f} / {space_bar:.1f} / {other_keys:.1f}")
+
+    # timing check: nearest fingertip, but with the fingertips from 2 frames (67 ms) before the press
+    early = labels.copy()
+    early["frame"] = early["frame"] - 2
+    early_guesses = nearest(make_candidates(early))
+    print(f"Nearest fingertip with frames 67 ms too early: {accuracy(presses.assign(early=early_guesses), 'early')}%")
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["extract"]:
         extract()
+    elif sys.argv[1:] == ["ablation"]:
+        ablation()
     else:
         main()
