@@ -33,6 +33,8 @@ Analysis (needs the `sessions/` folder):
 ```
 python fingers.py extract     # MediaPipe fingertips -> results/fingertips.csv (slow, once)
 python fingers.py             # lookup table, nearest fingertip, logistic regression
+python fingers.py ablation    # feature ablation, random forest, 67 ms timing check
+python fingers.py parallax    # how far the homography puts fingertips off, 3D positions vs. homography
 python wrist.py guide         # wrist angle vs. the printed angle guide
 python wrist.py               # wrist angle at every key press
 python make_figures.py        # figures -> results/figures/
