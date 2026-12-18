@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.patches import Patch
-from sklearn.metrics import ConfusionMatrixDisplay
+from sklearn.metrics import confusion_matrix
 
 from fingers import keyboard_H, load_labels, make_candidates
 from keyboard_layout import FINGERS, draw_key, find_markers, mm_to_pixels
@@ -53,16 +53,37 @@ plt.savefig("results/figures/accuracy.png", dpi=200, bbox_inches="tight")
 
 # 2. confusion matrices
 # rows = the finger that really pressed, columns = the guessed finger, so right answers are on the diagonal
-fig, axes = plt.subplots(1, 2, figsize=(14, 6))
+# sized for the full page width of the report, so the numbers stay readable when printed
+fig, axes = plt.subplots(1, 2, figsize=(11, 5.2))
 columns = ["nearest", "lr"]
 titles = ["nearest fingertip (2D)", "logistic regression"]
+# "L_pinky" -> "L pinky"
+names = [name.replace("_", " ") for name in FINGERS]
 for i in range(2):
     ax = axes[i]
     # labels=range(10) keeps all 10 fingers even if one never shows up (I never pressed space with my right thumb)
-    ConfusionMatrixDisplay.from_predictions(presses["finger"], presses[columns[i]], labels=range(10),
-                                            display_labels=FINGERS, ax=ax, colorbar=False,
-                                            xticks_rotation=90)
-    ax.set_title(f"{titles[i]}: {accuracy(presses, columns[i]):.1f}%")
+    counts = confusion_matrix(presses["finger"], presses[columns[i]], labels=range(10))
+    # color = share of that row's presses, so a big mistake shows up even on a finger with few presses
+    row_totals = counts.sum(axis=1, keepdims=True)
+    shares = counts / np.maximum(row_totals, 1)
+    ax.imshow(shares, cmap="Blues", vmin=0, vmax=1)
+    for row in range(10):
+        for col in range(10):
+            # leave zeros blank so the few mistakes stand out
+            if counts[row, col] == 0:
+                continue
+            # white text on dark cells, black on light ones
+            color = "white" if shares[row, col] > 0.5 else "black"
+            # red for mistakes (off the diagonal)
+            if row != col:
+                color = "firebrick"
+            ax.text(col, row, counts[row, col], ha="center", va="center", fontsize=10, color=color)
+    ax.set_xticks(range(10), names, rotation=90, fontsize=10)
+    ax.set_yticks(range(10), names, fontsize=10)
+    ax.set_xlabel("guessed finger", fontsize=11)
+    ax.set_ylabel("labeled finger", fontsize=11)
+    ax.set_title(f"{titles[i]}: {accuracy(presses, columns[i]):.1f}%", fontsize=12)
+plt.tight_layout()
 plt.savefig("results/figures/confusion.png", dpi=200, bbox_inches="tight")
 
 # 3. wrist angle by key zone, relative to the home row

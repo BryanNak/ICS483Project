@@ -1,6 +1,7 @@
 # which finger pressed each key? three methods, scored against my hand labels
 # run "python fingers.py extract" once (slow, saves results/fingertips.csv), then "python fingers.py"
 # "python fingers.py ablation" prints the feature ablation and timing check from the report
+# "python fingers.py parallax" measures how far the homography puts fingertips off (they are above the keys)
 # lookup = each key's most common finger in the training sessions (no camera)
 # nearest = the fingertip closest to the key's center
 # lr = logistic regression on two features per finger, edge and drop
@@ -17,7 +18,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from hands import detect_hands, fingertips, load_hand_detector
-from keyboard_layout import LAYOUT, pixels_to_mm
+from keyboard_layout import LAYOUT, mm_to_pixels, pixels_to_mm
 
 QWERTY = ["s01", "s02", "s03", "s04", "s05", "s06", "s07", "s08", "s09", "s10", "s11"]
 COLEMAK = ["c01", "c02", "c03", "c04", "c05"]
@@ -305,10 +306,56 @@ def ablation():
     print(f"Nearest fingertip with frames 67 ms too early: {accuracy(presses.assign(early=early_guesses), 'early')}%")
 
 
+# the homography assumes every point is on the keycap surface, but fingertips are above it,
+# so they land a little off (parallax). This measures how much, by putting each fingertip in 3D:
+# solvePnP gives the keyboard's pose (R, t) from the key centers, the camera matrix K and H,
+# then pixel + stereo depth gives the 3D point, and R.T @ (point - t) puts it in keyboard mm,
+# straight above or below the spot on the keys (z = height above the keycaps)
+def parallax():
+    labels = load_labels()
+    tips = pd.read_csv("results/fingertips.csv").dropna(subset=["depth"])
+    keys = KEYS[["cx", "cy"]].values.astype(float)
+    # the key centers in 3D, on the keycap surface (z = 0)
+    keys_3d = np.column_stack([keys, np.zeros(len(keys))])
+    lifted = []
+    for session in SESSIONS:
+        with open(f"sessions/{session}/meta.json") as f:
+            K = np.array(json.load(f)["camera_matrix"])
+        H = keyboard_H(session)
+        ok, rotation, t = cv2.solvePnP(keys_3d, mm_to_pixels(H, keys), K, None)
+        R, _ = cv2.Rodrigues(rotation)
+        rows = tips[tips["session"] == session].copy()
+        # back to pixels, then each pixel's ray (z = 1) times its depth is the 3D point in camera mm
+        pixels = mm_to_pixels(H, rows[["x", "y"]].values)
+        rays = np.linalg.inv(K) @ np.column_stack([pixels, np.ones(len(pixels))]).T
+        points = R.T @ (rays * rows["depth"].values - t)
+        rows["x3"], rows["y3"] = points[0], points[1]
+        lifted.append(rows)
+    tips = pd.concat(lifted)
+    tips["shift"] = np.hypot(tips["x3"] - tips["x"], tips["y3"] - tips["y"])
+
+    # the pressing fingertip at each press frame
+    pressing = labels.rename(columns={"finger": "candidate"}).merge(tips, on=["session", "frame", "candidate"])
+    print(f"Pressing fingertip, homography vs. 3D position (mm), {len(pressing)} presses:")
+    print(f"  median {pressing['shift'].median():.1f}, 90th percentile {pressing['shift'].quantile(0.9):.1f}")
+    print(pressing.groupby("finger_name")["shift"].median().round(1).to_string())
+
+    # nearest fingertip again, but with the 3D positions
+    presses = labels.set_index(["session", "press"])
+    candidates = make_candidates(labels).merge(tips[["session", "frame", "candidate", "x3", "y3"]],
+                                               on=["session", "frame", "candidate"], how="left")
+    candidates["center"] = np.hypot(candidates["x3"] - candidates["cx"], candidates["y3"] - candidates["cy"])
+    presses["nearest_3d"] = nearest(candidates)
+    print(f"Nearest fingertip: {accuracy(presses.assign(n=nearest(make_candidates(labels))), 'n')}% with the homography, "
+          f"{accuracy(presses, 'nearest_3d')}% with the 3D positions")
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["extract"]:
         extract()
     elif sys.argv[1:] == ["ablation"]:
         ablation()
+    elif sys.argv[1:] == ["parallax"]:
+        parallax()
     else:
         main()
