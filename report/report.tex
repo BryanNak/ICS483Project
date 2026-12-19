@@ -212,11 +212,11 @@ fingertip 93.6\% instead of 94.1\%), so I kept the homography.
 
 \paragraph{Features.}
 MediaPipe Hands gives 21 landmarks per hand, and I use the five fingertips. For each press and
-fingertip $i$, the \emph{center} distance is the distance to the key's center and the
+each fingertip, the \emph{center} distance is the distance to the key's center and the
 \emph{edge} distance is the distance to the key's rectangle, zero when the fingertip is over the
 key. The edge distance treats every point on a wide key the same, which matters for the 12\,cm
-space bar. The \emph{drop} is $\Delta z_i = z_i(t) - z_i(t-2)$, where $z_i$ is the median of the
-valid depth pixels in a 5$\times$5 patch around the fingertip. The median ignores bad pixels, and
+space bar. The \emph{drop} is the fingertip's depth at the press minus its depth two frames earlier. Each
+depth is the median of the valid depth pixels in a 5$\times$5 patch around the fingertip. The median ignores bad pixels, and
 the difference cancels any constant depth error. I used two frames because that is short enough
 that the fingertip is usually already over the key at the earlier frame (\cref{sec:ablation}) and
 long enough that the pressing thumb's median drop of 5\,mm is larger than the 3\,mm depth noise.
@@ -245,9 +245,9 @@ I only extracted fingertips at these two frames, so I did not try other windows.
 I compare three methods (\cref{tab:methods}). The \emph{lookup table} returns the finger I used most for that key in the training sessions, and
 uses no camera. The \emph{nearest fingertip} picks the smallest center distance and needs no
 training or depth. The \emph{logistic regression} treats each fingertip of each press as one row
-with the scaled edge distance and drop, gives it a probability
-$p_i = \sigma(w_0 + w_1 \hat{e}_i + w_2 \widehat{\Delta z}_i)$ of being the pressing finger, and
-picks the highest. It never sees the key's name or which finger a row belongs to. The edge weight
+with its edge distance and drop (each scaled to mean 0 and standard deviation 1), gives it a
+probability $p = 1/(1 + e^{-z})$ with $z = w_0 + w_1 \cdot \mathrm{edge} + w_2 \cdot \mathrm{drop}$
+of being the pressing finger, and picks the highest. It never sees the key's name or which finger a row belongs to. The edge weight
 is much larger, so the drop only decides when several fingertips are over the key, as on the
 space bar. I chose logistic regression because it is the simplest model that gives a probability
 per fingertip and has only three weights, which suits a small dataset. A random forest on the
@@ -257,7 +257,7 @@ rarely hid each other.
 
 \paragraph{Wrist angle.}
 The wrist angle is the direction of the line from the wrist (landmark 0) to the middle knuckle
-(landmark 9) on the keyboard, $\theta = \operatorname{atan2}(\Delta x, -\Delta y)$, with the
+(landmark 9) on the keyboard, measured from straight up the keyboard, with the
 sign flipped for the left hand so positive always means turned toward the little finger. I use
 the knuckle and not a fingertip because the fingers bend and spread on their own while typing,
 and the knuckle follows the back of the hand, which is what turns at the wrist. It is the hand
@@ -267,48 +267,43 @@ between sessions, so I subtract each hand's median home row angle in the same se
 % ---------------------------------------------------------------------------------------------
 \section{Experiments}
 
-\begin{table*}[t]
+\begin{table}[t]
   \centering
   \small
-  \setlength{\tabcolsep}{4.5pt}
-  \begin{tabular}{@{}lccccccccc@{}}
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lccccc@{}}
     \toprule
-    Method & Accuracy & Macro P & Macro R & Macro F1 & Space & Other keys & QWERTY & Colemak
-      & Q $\rightarrow$ C \\
+    Method & All & Space & Other & Colemak & Q $\rightarrow$ C \\
     \midrule
-    Lookup table (no camera) & \textbf{98.1} & 98.3 & 97.5 & 97.9 & \textbf{100.0} & 97.8 & \textbf{98.1}
-      & \textbf{98.2} & 96.0 \\
-    Nearest fingertip (2D) & 94.1 & \textbf{99.7} & 95.9 & 97.4 & 65.1 & \textbf{99.7} & 96.0 & 90.7
-      & 90.7 \\
-    Logistic regression (edge + drop) & 97.8 & 99.3 & \textbf{98.3} & \textbf{98.8} & 90.2 & 99.2
-      & 97.5 & \textbf{98.2} & \textbf{98.2} \\
+    Lookup table & \textbf{98.1} & \textbf{100.0} & 97.8 & \textbf{98.2} & 96.0 \\
+    Nearest fingertip & 94.1 & 65.1 & \textbf{99.7} & 90.7 & 90.7 \\
+    Logistic regression & 97.8 & 90.2 & 99.2 & \textbf{98.2} & \textbf{98.2} \\
     \midrule
-    Presses & 2974 & & & & 482 & 2492 & 1912 & 1062 & 1062 \\
+    Presses & 2974 & 482 & 2492 & 1062 & 1062 \\
     \bottomrule
   \end{tabular}
-  \caption{Finger attribution results in percent, leave one session out over all 16 sessions.
-  The last column (Q $\rightarrow$ C) trains on QWERTY only and tests on Colemak. The nearest
-  fingertip has no training, so its value there is the same as its Colemak column.}
+  \caption{Finger attribution accuracy in percent, leave one session out over all 16 sessions.
+  Other is every key except the space bar. The last column (Q $\rightarrow$ C) trains on QWERTY
+  only and tests on Colemak. The nearest fingertip has no training, so its value there is the
+  same as its Colemak column.}
   \label{tab:results}
-\end{table*}
+\end{table}
 
 \paragraph{Setup.}
 I use leave one session out cross validation. Each of the 16 sessions is left out in turn, the
 methods train on the other 15, and the left out session is scored, so presses from the same 30
 seconds are never split between training and testing. The lookup table only trains on sessions
 of the same layout. For the QWERTY to Colemak test I train on the 11 QWERTY sessions and test on
-the 5 Colemak sessions. I report accuracy and the macro average of precision, recall and F1 over
-the nine fingers I used, so the left thumb counts as much as any other finger even though it
-makes only 16\% of the presses.
+the 5 Colemak sessions. I report accuracy overall and split into the space bar and all other
+keys, because the space bar is where the methods differ.
 
 \paragraph{Main results.}
 \Cref{tab:results} shows the results. The lookup table is the most accurate at 98.1\%, which
 shows how consistent my typing is. The nearest fingertip is almost perfect away from the space
 bar (99.7\%) but gets only 65.1\% on it. The logistic regression gets 97.8\% overall and 90.2\% on
-the space bar, with the best macro recall and F1. With 2974 presses the 95\% margin on each
+the space bar. With 2974 presses the 95\% margin on each
 overall accuracy is about $\pm$0.5 points, so the lookup table and the logistic regression are
-close to tied. Per session the logistic regression ranges from 96.2\% to 99.3\% and the
-nearest fingertip from 88.8\% to 98.9\%. The last column separates the camera from my
+close to tied. The last column separates the camera from my
 habits. Trained on QWERTY, the lookup table drops from 98.2\% to 96.0\% on Colemak, while the
 logistic regression stays at 98.2\%, because it only looks at where the fingertips are and how
 they move.
@@ -352,9 +347,9 @@ thumb did not move, and the pressing thumb dropped more in 85.7\% of space bar p
 
 \paragraph{Ablation and timing.}\label{sec:ablation}
 \Cref{tab:ablation} shows which features matter. With the edge distance alone, both thumbs are
-over the space bar at distance zero, so the model cannot tell them apart (55.1\%). The drop alone
-fails because several fingers move at once (23.7\%). With the center distance instead of the
-edge distance, the space bar gets only 67.2\%, about the same as the nearest fingertip. On every
+over the space bar at distance zero, so the model cannot tell them apart. The drop alone
+fails because several fingers move at once. With the center distance instead of the
+edge distance, the space bar does about as badly as with the nearest fingertip. On every
 other key the closest fingertip almost always pressed, so the model weights the center distance
 far more than the drop and on the space bar almost always picks the closer thumb. Only edge plus drop works on
 both. A random forest on the same
@@ -363,19 +358,9 @@ nearest fingertip on frames two frames before each press, and it fell from 94.1\
 webcam only gets a timestamp when a frame reaches the laptop, after a delay that changes from
 frame to frame, so it could easily be that far off.
 
-\begin{figure*}[t]
-  \centering
-  \includegraphics[width=0.66\textwidth]{confusion.png}
-  \caption{Confusion matrices for the nearest fingertip (left) and the logistic regression
-  (right). Rows are the finger I labeled and columns the guessed finger. Red numbers are
-  mistakes and empty cells are zero. The R thumb row is empty because I pressed the space bar
-  only with my left thumb.}
-  \label{fig:confusion}
-\end{figure*}
-
 \paragraph{Failure analysis.}
-\Cref{fig:confusion} shows where the camera methods go wrong. For the nearest fingertip, 168 of
-its 175 errors are space bar presses where it picked the right thumb.
+For the nearest fingertip, 168 of its 175 errors are space bar presses where it picked the
+right thumb instead of the left.
 Of the logistic regression's 66 errors, 47 are still on the space bar. In 37 of those the
 pressing thumb dropped 3\,mm or less, within the depth noise, and the resting thumb dropped
 more. Five are
