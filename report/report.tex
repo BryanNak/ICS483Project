@@ -55,6 +55,15 @@ every key press, from one consumer stereo camera at a normal desk.
   \label{fig:teaser}
 \end{figure}
 
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.29\textwidth]{rig_wide.jpg}\hspace{0.02\textwidth}
+  \includegraphics[width=0.29\textwidth]{angle_guide.jpg}
+  \caption{Left: the OAK-D S2 on a tripod above the keyboard, with ArUco markers taped around
+  the keyboard. Right: the printed angle guide used to check the wrist angle.}
+  \label{fig:rig}
+\end{figure*}
+
 I mounted an OAK-D S2 stereo camera~\cite{depthai} above the keyboard and wrote a key logger
 with pynput~\cite{pynput}. The key logger already gives the key and the time, so the camera only
 has to decide which of the ten fingers pressed it and how the hand was angled
@@ -109,15 +118,6 @@ markers~\cite{garrido2014aruco} with OpenCV~\cite{opencv_docs}.
 The How We Type dataset~\cite{feit2016} has motion capture and plain video but no depth, and I
 did not find a public typing dataset with depth video, so I recorded and labeled my own.
 
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=0.49\linewidth]{rig_wide.jpg}\hfill
-  \includegraphics[width=0.49\linewidth]{angle_guide.jpg}
-  \caption{Left: the OAK-D S2 on a tripod above the keyboard, with ArUco markers taped around
-  the keyboard. Right: the printed angle guide used to check the wrist angle.}
-  \label{fig:rig}
-\end{figure}
-
 \paragraph{Setup and recording.}
 The OAK-D S2 hangs upside down from a tripod about 54\,cm above a full-size ANSI keyboard, with
 four printed ArUco markers taped around the keyboard (\cref{fig:rig}). I picked the height so the
@@ -151,6 +151,15 @@ is 33.3--33.4\,ms, so no frames were dropped and every press is within 16.7\,ms 
   \label{tab:sessions}
 \end{table}
 
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{frame_depth.png}
+  \caption{A recorded frame and its depth image, where black means no depth. Red dots are the fingertips
+  the finger methods use, the cyan line is the wrist to middle knuckle line used for the wrist
+  angle, and the yellow box is the pressed key drawn through the homography.}
+  \label{fig:frame}
+\end{figure*}
+
 \paragraph{Sessions and labels.}
 \Cref{tab:sessions} lists the 11 QWERTY and 5 Colemak Mod-DH~\cite{colemakdh} sessions. QWERTY sessions s10 and s11 were
 recorded between c04 and c05, so the layout is not mixed up with the recording order. Colemak is my everyday layout and I switch to it in software with
@@ -171,15 +180,6 @@ pixels are valid, and most of the gaps are on the black keycaps.
 
 % ---------------------------------------------------------------------------------------------
 \section{Methods}
-
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\linewidth]{frame_depth.png}
-  \caption{A recorded frame and its depth image, where black means no depth. Red dots are the fingertips
-  the finger methods use, the cyan line is the wrist to middle knuckle line used for the wrist
-  angle, and the yellow box is the pressed key drawn through the homography.}
-  \label{fig:frame}
-\end{figure}
 
 For each press, the vision part finds the hand landmarks, maps the fingertips onto the keyboard,
 reads each fingertip's depth at the press and two frames (67\,ms) earlier, and picks the finger
@@ -316,6 +316,15 @@ they move.
   \label{fig:thumbs}
 \end{figure}
 
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{wrist_zones.png}
+  \caption{Angle of the pressing hand compared to its home row angle, by key zone. Positive
+  means turned further toward the little finger. The right hand has no space bar box because I
+  pressed the space bar only with my left thumb.}
+  \label{fig:zones}
+\end{figure*}
+
 \paragraph{Why depth fixes the space bar.}
 Both of my thumbs rest on the space bar, 16.5\,mm and 18.9\,mm from its center on median, so
 picking the closer one is close to a coin flip. The depth separates them (\cref{fig:thumbs}).
@@ -358,6 +367,15 @@ nearest fingertip on frames two frames before each press, and it fell from 94.1\
 webcam only gets a timestamp when a frame reaches the laptop, after a delay that changes from
 frame to frame, so it could easily be that far off.
 
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{wrist_sessions.png}
+  \caption{Median hand angle against the keyboard per session. The shaded bands are each hand's
+  range over the 16 normal sessions. In bent01 my right wrist was bent on purpose, and in bent02
+  my left wrist.}
+  \label{fig:bent}
+\end{figure*}
+
 \paragraph{Failure analysis.}
 For the nearest fingertip, 168 of its 175 errors are space bar presses where it picked the
 right thumb instead of the left.
@@ -374,15 +392,6 @@ letter. The Y key is ``y'' on QWERTY, which I press with my left index finger fo
 Colemak layout and I press it with my index finger instead of my middle finger. The lookup table
 and the logistic regression are both wrong on only 1 press, so they fail on different presses.
 MediaPipe missed the pressing hand in only 3 of 2974 presses.
-
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\linewidth]{wrist_zones.png}
-  \caption{Angle of the pressing hand compared to its home row angle, by key zone. Positive
-  means turned further toward the little finger. The right hand has no space bar box because I
-  pressed the space bar only with my left thumb.}
-  \label{fig:zones}
-\end{figure}
 
 \paragraph{Wrist angle.}
 My right hand turns a median of 18.4 degrees further toward the little finger on the outer keys
@@ -407,15 +416,6 @@ coming in straighter, and since the angle is against the keyboard and not the fo
 moves it. For the angle guide I lined up my fingertips with each line. The middle fingertip angle
 followed the printed lines with a slope of 0.96 to 0.98 and the middle knuckle 0.77 to 0.88,
 because part of the turn happens at the finger joints.
-
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\linewidth]{wrist_sessions.png}
-  \caption{Median hand angle against the keyboard per session. The shaded bands are each hand's
-  range over the 16 normal sessions. In bent01 my right wrist was bent on purpose, and in bent02
-  my left wrist.}
-  \label{fig:bent}
-\end{figure}
 
 % ---------------------------------------------------------------------------------------------
 \section{Limitations}

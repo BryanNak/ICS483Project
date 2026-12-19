@@ -8,7 +8,7 @@ from matplotlib.patches import Patch
 from sklearn.metrics import confusion_matrix
 
 from fingers import keyboard_H, load_labels, make_candidates
-from keyboard_layout import FINGERS, draw_key, find_markers, mm_to_pixels
+from keyboard_layout import FINGERS, draw_key, mm_to_pixels
 from wrist import SESSIONS
 
 # one row per press with my label (finger) and each method's guess (lookup, nearest, lr and the cross-layout ones)
@@ -88,7 +88,7 @@ plt.savefig("results/figures/confusion.png", dpi=200, bbox_inches="tight")
 
 # 3. wrist angle by key zone, relative to the home row
 # sharey=True gives both plots the same y axis so the hands can be compared
-fig, axes = plt.subplots(1, 2, figsize=(12, 4.5), sharey=True)
+fig, axes = plt.subplots(1, 2, figsize=(9, 2.9), sharey=True)
 hands = ["L", "R"]
 names = ["left", "right"]
 zones = ["home", "number row", "other letters", "outer reach", "space"]
@@ -120,7 +120,7 @@ medians = wrist.groupby("session")[["ulnar_L", "ulnar_R"]].median()
 # put the sessions in my order instead of alphabetical
 medians = medians.loc[SESSIONS]
 normal = medians.drop(["bent01", "bent02"])
-fig, ax = plt.subplots(figsize=(10, 4.5))
+fig, ax = plt.subplots(figsize=(9, 2.9))
 columns = ["ulnar_L", "ulnar_R"]
 names = ["left hand", "right hand"]
 colors = ["#257de0", "#f47230"]
@@ -153,7 +153,7 @@ tips = all_tips[(all_tips["session"] == "s01") & (all_tips["frame"] == frame)].s
 before = all_tips[(all_tips["session"] == "s01") & (all_tips["frame"] == frame - 2)].set_index("candidate")
 # fingertips are saved in keyboard mm, so move them back to pixels to draw them
 tips_px = mm_to_pixels(H, tips[["x", "y"]].to_numpy())
-fig, ax = plt.subplots(figsize=(8, 4))
+fig, ax = plt.subplots(figsize=(5, 2.6))
 # OpenCV images are BGR but matplotlib wants RGB
 ax.imshow(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
 ax.scatter(tips_px[:, 0], tips_px[:, 1], s=10, color="yellow", label="MediaPipe fingertips")
@@ -172,15 +172,10 @@ for thumb in [4, 5]:
     text = f"drop {drop:+.0f} mm".replace("-", "\u2212")
     ax.text(x + shift, y, text, color="white", fontsize=7, ha=align, va="center",
             bbox={"facecolor": "black", "alpha": 0.6, "edgecolor": "none", "pad": 2})
-# zoom in on the 4 ArUco markers taped around the keyboard, with a margin around them
-xs = []
-ys = []
-for corners in find_markers(image).values():
-    xs.extend(corners[:, 0])
-    ys.extend(corners[:, 1])
-ax.set_xlim(min(xs) - 20, max(xs) + 20)
+# zoom in on the hands (the fingertips plus a margin), Fig 3 already shows the whole keyboard
+ax.set_xlim(tips_px[:, 0].min() - 90, tips_px[:, 0].max() + 90)
 # image y grows downward, so the bottom limit comes first
-ax.set_ylim(max(ys) + 20, min(ys) - 20)
+ax.set_ylim(tips_px[:, 1].max() + 50, tips_px[:, 1].min() - 60)
 ax.axis("off")
 # legend under the picture in one row so it doesn't cover the keyboard
 ax.legend(loc="upper center", bbox_to_anchor=(0.5, 0), ncol=3, fontsize=8, frameon=False)
@@ -191,7 +186,7 @@ candidates = make_candidates(load_labels())
 thumbs = candidates[(candidates["key"] == "space") & candidates["candidate"].isin([4, 5])]
 pressing = thumbs[thumbs["candidate"] == thumbs["finger"]]["drop"]
 resting = thumbs[thumbs["candidate"] != thumbs["finger"]]["drop"]
-plt.figure(figsize=(8, 4))
+plt.figure(figsize=(5.5, 3))
 # 1 mm wide bins from -10 to 20 mm, giving hist a list puts the two thumbs' bars side by side
 bins = np.arange(-10, 21, 1)
 plt.hist([pressing, resting], bins=bins, label=["pressing thumb", "resting thumb"])
